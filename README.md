@@ -70,3 +70,8 @@ python -m uvicorn tracebudget.ui.app:app --port 8738
 - **Memory:** window (exact, recent) → anchor (last-known snapshot every k
   events) → gist (quantised global summary), consulted most-specific-first.
 - **Full sweep:** 342 budget×task cells, 200 seeds each (68,400 episodes).
+---
+
+## Live report
+
+The technical report, figures and every number are served at **[https://wyc66-66.github.io/tracebudget/](https://wyc66-66.github.io/tracebudget/)**.
