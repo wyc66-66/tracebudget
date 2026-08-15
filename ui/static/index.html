@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraceBudget · How much memory does a long-horizon task need?</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f4f7f6; --card:#fff; --ink:#17342a; --mut:#647a72; --line:#dde7e2; --accent:#145a32; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: linear-gradient(135deg, #0f2e21 0%, #1c5a3d 100%); color: #fff; padding: 34px 40px 30px; }
+  header h1 { font-size: 24px; letter-spacing: .3px; }
+  header p { margin-top: 8px; opacity: .82; font-size: 14px; max-width: 820px; line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 24px 60px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 26px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .kpi .lab { font-size: 12px; color: var(--mut); text-transform: uppercase; letter-spacing: .6px; }
+  .kpi .val { font-size: 25px; font-weight: 700; margin-top: 6px; }
+  .kpi .sub { font-size: 12px; color: var(--mut); margin-top: 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .panel h3 { font-size: 15px; margin-bottom: 14px; }
+  .panel h3 small { font-weight: 400; color: var(--mut); }
+  .chartbox { position: relative; height: 300px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--mut); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  .law { background: #e9f3ee; border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 0 8px 8px 0; margin-bottom: 14px; }
+  .law b { color: var(--accent); }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>TraceBudget</h1>
+  <p>How much memory does a long-horizon task actually need? We sweep three
+     memory components — sliding window, periodic anchors, lossy gist — across
+     deterministic non-Markovian tabletop episodes and map the exact budget at
+     which reliability collapses.</p>
+</header>
+
+<div class="wrap">
+  <div class="cards" id="kpis"></div>
+
+  <div class="law" id="lawWindow">
+    <b>Window law:</b> minimum window = <b>gap + 1</b> snapshots, independent of episode length.
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h3>Window cliff <small>· success vs window length w</small></h3>
+      <div class="chartbox"><canvas id="chartWindow"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Anchor phase sensitivity <small>· success vs anchor interval k</small></h3>
+      <div class="chartbox"><canvas id="chartAnchor"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Gist resolution cliff <small>· success vs quantisation q</small></h3>
+      <div class="chartbox"><canvas id="chartGist"></canvas></div>
+    </div>
+    <div class="panel">
+      <h3>Minimum budget table <small>· w<sub>90</sub> per (horizon, gap)</small></h3>
+      <table><thead><tr><th>Horizon</th><th>Gap</th><th>w<sub>90</sub></th><th>Law</th></tr></thead>
+      <tbody id="budgetTable"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<script>
+const COLORS = ["#2e86c1", "#1e8449", "#c0392b", "#7d3c98", "#e67e22", "#2471a3"];
+let summary = null;
+let raw = null;
+
+async function load() {
+  const [s, r] = await Promise.all([
+    fetch("/api/summary").then(r => r.json()),
+    fetch("/sweep.json").then(r => r.json()),
+  ]);
+  summary = s; raw = r.records;
+  render();
+}
+
+function render() {
+  renderKpis();
+  renderWindow();
+  renderAnchor();
+  renderGist();
+  renderBudget();
+}
+
+function renderKpis() {
+  const cliffs = summary.window_cliffs;
+  const formulaCount = {};
+  cliffs.forEach(c => formulaCount[c.formula] = (formulaCount[c.formula] || 0) + 1);
+  const mainFormula = Object.entries(formulaCount).sort((a, b) => b[1] - a[1])[0];
+  const anchorNonMono = summary.anchor_profiles.filter(a => a.non_monotonic).length;
+  const el = document.getElementById("kpis");
+  el.innerHTML = `
+    <div class="kpi"><div class="lab">Window law</div><div class="val">w = gap + 1</div>
+      <div class="sub">consistent across ${cliffs.length} (horizon, gap) configs</div></div>
+    <div class="kpi"><div class="lab">Cliff width</div><div class="val">1 step</div>
+      <div class="sub">100% at w=gap+1, 0% one step below</div></div>
+    <div class="kpi"><div class="lab">Anchor phase failures</div><div class="val">${anchorNonMono}</div>
+      <div class="sub">configs where a larger k beats a smaller k</div></div>
+    <div class="kpi"><div class="lab">Gist resolution</div><div class="val">q ≥ 4</div>
+      <div class="sub">half-cell precision on the 8×8 grid</div></div>`;
+}
+
+function renderWindow() {
+  const gaps = [...new Set(raw.filter(r => r.study === "window_cliff").map(r => r.gap))].sort((a, b) => a - b);
+  const E = 24;
+  const ctx = document.getElementById("chartWindow");
+  new Chart(ctx, {
+    type: "line",
+    data: { datasets: gaps.map((gap, i) => {
+      const rs = raw.filter(r => r.study === "window_cliff" && r.gap === gap && r.total_events === E)
+                    .sort((a, b) => a.w - b.w);
+      return { label: `gap = ${gap}`, data: rs.map(r => ({ x: r.w, y: +(r.success * 100).toFixed(1) })),
+               borderColor: COLORS[i % COLORS.length], backgroundColor: COLORS[i % COLORS.length],
+               pointRadius: 2.5, tension: 0 };
+    })},
+    options: {
+      scales: { x: { type: "linear", title: { display: true, text: "window length w" } },
+                y: { min: 0, max: 105, title: { display: true, text: "success (%)" } } },
+      plugins: { legend: { position: "bottom" } }
+    }
+  });
+}
+
+function renderAnchor() {
+  const E = 32;
+  const gaps = [...new Set(raw.filter(r => r.study === "anchor_study" && r.total_events === E).map(r => r.gap))].sort((a, b) => a - b);
+  const ctx = document.getElementById("chartAnchor");
+  new Chart(ctx, {
+    type: "line",
+    data: { datasets: gaps.map((gap, i) => {
+      const rs = raw.filter(r => r.study === "anchor_study" && r.gap === gap && r.total_events === E)
+                    .sort((a, b) => a.k - b.k);
+      return { label: `gap = ${gap}`, data: rs.map(r => ({ x: r.k, y: +(r.success * 100).toFixed(1) })),
+               borderColor: COLORS[(i + 1) % COLORS.length], pointRadius: 3.5, tension: 0 };
+    })},
+    options: {
+      scales: { x: { type: "logarithmic", title: { display: true, text: "anchor interval k (log)" },
+                     min: 1, max: 64 } ,
+                y: { min: 0, max: 105, title: { display: true, text: "success (%)" } } },
+      plugins: { legend: { position: "bottom" } }
+    }
+  });
+}
+
+function renderGist() {
+  const E = 24;
+  const gaps = [...new Set(raw.filter(r => r.study === "gist_study" && r.total_events === E).map(r => r.gap))].sort((a, b) => a - b);
+  const ctx = document.getElementById("chartGist");
+  new Chart(ctx, {
+    type: "line",
+    data: { datasets: gaps.map((gap, i) => {
+      const rs = raw.filter(r => r.study === "gist_study" && r.gap === gap && r.total_events === E)
+                    .sort((a, b) => a.q - b.q);
+      return { label: `gap = ${gap}`, data: rs.map(r => ({ x: r.q, y: +(r.success * 100).toFixed(1) })),
+               borderColor: COLORS[(i + 2) % COLORS.length], pointRadius: 3.5, tension: 0 };
+    })},
+    options: {
+      scales: { x: { type: "logarithmic", title: { display: true, text: "gist levels per axis q (log)" }, min: 1, max: 32 },
+                y: { min: 0, max: 105, title: { display: true, text: "success (%)" } } },
+      plugins: { legend: { position: "bottom" } }
+    }
+  });
+}
+
+function renderBudget() {
+  const tb = document.getElementById("budgetTable");
+  tb.innerHTML = summary.window_cliffs.map(c => `
+    <tr><td>${c.total_events}</td><td>${c.gap}</td><td>${c.w90 ?? "—"}</td>
+        <td><code>${c.formula ?? "—"}</code></td></tr>`).join("");
+}
+
+load();
+</script>
+</body>
+</html>

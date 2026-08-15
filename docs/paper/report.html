@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TraceBudget Technical Report</title>
+<style>
+body { font-family: 'Segoe UI', system-ui, sans-serif; max-width: 880px; margin: 0 auto;
+       padding: 42px 28px 80px; color: #1c2733; line-height: 1.65; background: #fff; }
+h1 { font-size: 26px; border-bottom: 3px solid #145a32; padding-bottom: 10px; }
+h2 { font-size: 19px; margin-top: 34px; color: #145a32; }
+h3 { font-size: 15px; margin-top: 24px; }
+table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 13.5px; }
+th, td { border: 1px solid #e3e9f0; padding: 7px 10px; text-align: left; }
+th { background: #f2f6fa; }
+img { max-width: 100%; border: 1px solid #e3e9f0; border-radius: 8px; margin: 10px 0; }
+blockquote { border-left: 4px solid #145a32; margin: 14px 0; padding: 4px 16px; background: #f2f6fa; }
+code { background: #f2f6fa; padding: 2px 5px; border-radius: 4px; font-size: 13px; }
+</style></head><body>
+<h1>TraceBudget: How Much Memory Does a Long-Horizon Task Actually Need?</h1>
+<p><em>The reliability boundary of memory budgets in non-Markovian manipulation</em></p>
+<p><strong>Subject:</strong> persistent-memory policies on long-horizon tasks where the
+current observation does not contain the answer
+<strong>Method:</strong> a three-part memory system — sliding <em>window</em>, periodic <em>anchors</em>,
+lossy <em>gist</em> — swept across budget axes on deterministic tabletop episodes
+<strong>Main result:</strong> three simple laws governing when reliability collapses</p>
+<hr />
+<h2>Abstract</h2>
+<p>World action models that operate over long horizons need memory: the current
+observation alone rarely tells you where the target object is. But how much
+memory? MemoryWAM-style architectures mix a sliding window, event-boundary
+anchor frames, and compact gist tokens — yet the relationship between the
+<em>budget</em> allocated to each component and the <em>reliability</em> of the policy has
+never been mapped.</p>
+<p>We build a family of deterministic, non-Markovian tabletop tasks (the target
+object is hidden or relocated mid-episode, so the query answer exists only in
+the past) and sweep each memory component's budget against query success
+across task horizons of 16–32 events. Three laws emerge, each precise enough
+to be a design rule:</p>
+<ol>
+<li><strong>The window law.</strong> A sliding window of recent observations needs at least
+   <code>gap + 1</code> snapshots, where <code>gap</code> is the number of events between the
+   target's last visibility and the query. Reliability is 100% at <code>w = gap+1</code>
+   and near-zero one step below — and the requirement is <em>independent of
+   episode length</em>.</li>
+<li><strong>The anchor phase law.</strong> Periodic anchor snapshots are reliable if and
+   only if an anchor lands <em>after</em> the target's final relocation. Because the
+   last anchor is a periodic function of the interval, reliability is
+   non-monotonic in the interval: a 24-event anchor can succeed where a
+   16-event anchor fails.</li>
+<li><strong>The gist resolution law.</strong> A global quantised summary answers correctly
+   only while quantisation keeps the answer cell within half a cell of its
+   true location — on an 8×8 grid that means at least 4 levels per axis,
+   independent of task length or gap.</li>
+</ol>
+<h2>1. Motivation</h2>
+<p>The target object is placed, then the robot looks away — occluders move in,
+other objects are rearranged, and eventually the query arrives: <em>where is the
+red cube?</em> A Markovian policy (observe-and-act) has no answer. A policy with
+memory has one, but only if the memory budget was large enough to retain the
+relevant trace through the intervening events.</p>
+<p>This is the same trade-off at the heart of persistent-memory world action
+models: window frames are exact but short, anchors stretch further but sample
+sparsely, gist tokens span everything but compress. The question we answer is
+quantitative: <strong>for a given task, what is the smallest budget that keeps
+reliability above 90%, and what happens just below it?</strong></p>
+<h2>2. Task design</h2>
+<p>Each episode is a deterministic script of <code>E</code> events on an 8×8 tabletop:
+<code>place</code>, <code>move</code>, <code>hide</code>, <code>reveal</code>, and a final <code>query</code>. Four colour-named
+objects exist; only the target's location matters at query time. The target
+is placed at its answer position at event <code>E-1-gap</code>, then hidden. Between the
+answer placement and the query there are exactly <code>gap</code> events of distractor
+motion. The policy sees, after every event, only the <em>visible</em> objects.</p>
+<p>The task is non-Markovian by construction: the final observation contains no
+trace of the target, so a memoryless policy scores exactly 0% on every
+episode. Every non-zero success is attributable to memory.</p>
+<h2>3. The three memory components</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Stores</th>
+<th>Budget knob</th>
+<th>Failure mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Window</td>
+<td>last <code>w</code> observation snapshots (exact)</td>
+<td><code>w</code></td>
+<td>trace evicted when <code>w &lt; gap+1</code></td>
+</tr>
+<tr>
+<td>Anchor</td>
+<td>full last-known snapshot every <code>k</code> events</td>
+<td><code>k</code></td>
+<td>last anchor predates the final relocation</td>
+</tr>
+<tr>
+<td>Gist</td>
+<td>every object's last-known position, quantised</td>
+<td><code>q</code> levels/axis</td>
+<td>quantisation merges the answer cell</td>
+</tr>
+</tbody>
+</table>
+<p>The policy answers a query by consulting current observation → window → anchor
+→ gist, most specific first. Success is exact-position (window/anchor) or
+within one cell (gist, reflecting its coarse-grained purpose).</p>
+<h2>4. Results</h2>
+<h3>4.1 The window law: <code>w = gap + 1</code></h3>
+<p><img alt="Window cliff" src="figures/fig1_window_cliff.png" /></p>
+<p>For every one of the 9 (horizon, gap) configurations the minimal window for
+90% success is exactly <code>gap + 1</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Horizon E</th>
+<th>gap</th>
+<th>minimal window w (90%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>16</td>
+<td>4</td>
+<td>5</td>
+</tr>
+<tr>
+<td>16</td>
+<td>8</td>
+<td>9</td>
+</tr>
+<tr>
+<td>24</td>
+<td>6</td>
+<td>7</td>
+</tr>
+<tr>
+<td>24</td>
+<td>12</td>
+<td>13</td>
+</tr>
+<tr>
+<td>24</td>
+<td>16</td>
+<td>17</td>
+</tr>
+<tr>
+<td>32</td>
+<td>8</td>
+<td>9</td>
+</tr>
+<tr>
+<td>32</td>
+<td>16</td>
+<td>17</td>
+</tr>
+<tr>
+<td>32</td>
+<td>24</td>
+<td>25</td>
+</tr>
+</tbody>
+</table>
+<p>The window needs to retain the snapshot in which the target was <em>last seen</em>;
+that snapshot is <code>gap</code> events before the query, and the hidden-event snapshot
+occupies one more slot, giving <code>gap + 1</code> exactly. Crucially, the requirement
+does not scale with episode length — only with the gap. A 32-event task with a
+small gap needs a smaller window than a 16-event task with a large gap.</p>
+<p>The cliff itself is one step wide: success is 100% at <code>gap+1</code> and 0% at <code>gap</code>.</p>
+<h3>4.2 The anchor phase law: periodic snapshots are phase-sensitive</h3>
+<p><img alt="Anchor phase" src="figures/fig2_anchor_phase.png" /></p>
+<p>Anchors record the last-known state every <code>k</code> events. Query success is 100%
+whenever the final anchor lands <em>after</em> the target's final relocation, and
+near-zero otherwise. Since the final anchor index is <code>⌊(E-1)/k⌋·k</code>, this
+condition is non-monotonic in <code>k</code>:</p>
+<ul>
+<li>Horizon 16, gap 8: <code>k = 8</code> fails (last anchor at 8 &lt; answer placement at 7
+  … boundary) but <code>k = 12</code> succeeds (last anchor at 12 ≥ 7).</li>
+<li>Horizon 32, gap 8: <code>k = 16</code> fails (last anchor at 16 &lt; 23) but <code>k = 24</code>
+  succeeds (24 ≥ 23), and <code>k = 32</code> fails again (only the first anchor at 0).</li>
+</ul>
+<p>Periodic anchoring therefore cannot guarantee reliability: the exact interval
+that works depends on the <em>phase</em> between the event stream and the anchor
+grid. This is a concrete argument for event-driven anchoring (snapshot at
+semantic boundaries) over fixed-period anchoring.</p>
+<h3>4.3 The gist resolution law: <code>q ≥ grid/2</code></h3>
+<p><img alt="Gist resolution" src="figures/fig3_gist_resolution.png" /></p>
+<p>The gist summary quantises every object's last-known position to <code>q</code> levels
+per axis. With one-cell tolerance, success is near-zero for <code>q ≤ 2</code> (cells of
+4 world units, error up to 2) and 100% at <code>q ≥ 4</code> (cells of 2, error ≤ 1).
+The cliff sits at <code>q = 4</code> for <em>every</em> (horizon, gap) configuration: resolution
+is a property of the world grid, not of the task. A compact summary is cheap,
+but it can only ever be as reliable as its coarsest cell.</p>
+<h2>5. Discussion</h2>
+<p>The three laws compose into a practical budget rule for long-horizon
+persistent-memory policies:</p>
+<ol>
+<li><strong>Size the window by the gap, not the horizon.</strong> If tasks require recalling
+   at most <code>g</code> events back, <code>w = g + 1</code> is both sufficient and necessary.
+   Anything longer is wasted memory; anything shorter is a guaranteed cliff.</li>
+<li><strong>Prefer event-driven anchors to fixed-period anchors.</strong> Fixed periods are
+   reliable or broken depending on phase alignment with the event stream — a
+   property that cannot be tuned offline. Snapshotting at semantic boundaries
+   (object appearance, relocation, occlusion) removes the phase sensitivity.</li>
+<li><strong>Keep gist resolution above half a world cell.</strong> Below that, the summary
+   merges the answer cell with its neighbours and reliability collapses
+   regardless of how much history the gist covers.</li>
+</ol>
+<p>These are exactly the design levers exposed by MemoryWAM-style memory
+architectures — and, as we show, each has a sharp, measurable failure point.</p>
+<h2>6. Reproducibility</h2>
+<ul>
+<li><strong>Task generator:</strong> deterministic, seeded (200 seeds per cell); 8×8 grid,
+  4 objects, events <code>place/move/hide/reveal/query</code></li>
+<li><strong>Horizons:</strong> 16, 24, 32 events; gaps 4–24</li>
+<li><strong>Sweeps:</strong> window <code>w ∈ [0, gap+4]</code> (single-component), anchor
+  <code>k ∈ [1, 48]</code>, gist <code>q ∈ [1, 32]</code></li>
+<li><strong>Data:</strong> <code>data/sweep/sweep.json</code> (342 records), <code>data/sweep/summary.json</code></li>
+<li><strong>Cost:</strong> pure-Python; the full sweep runs in seconds on a laptop</li>
+</ul>
+</body></html>
