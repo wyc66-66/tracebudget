@@ -108,7 +108,7 @@ episode. Every non-zero success is attributable to memory.</p>
 within one cell (gist, reflecting its coarse-grained purpose).</p>
 <h2>4. Results</h2>
 <h3>4.1 The window law: <code>w = gap + 1</code></h3>
-<p><img alt="Window cliff" src="figures/fig1_window_cliff.png" /></p>
+<p><img alt="Window cliff" src="../figures/fig1_window_cliff.png" /></p>
 <p>For every one of the 9 (horizon, gap) configurations the minimal window for
 90% success is exactly <code>gap + 1</code>:</p>
 <table>
@@ -169,7 +169,7 @@ does not scale with episode length — only with the gap. A 32-event task with a
 small gap needs a smaller window than a 16-event task with a large gap.</p>
 <p>The cliff itself is one step wide: success is 100% at <code>gap+1</code> and 0% at <code>gap</code>.</p>
 <h3>4.2 The anchor phase law: periodic snapshots are phase-sensitive</h3>
-<p><img alt="Anchor phase" src="figures/fig2_anchor_phase.png" /></p>
+<p><img alt="Anchor phase" src="../figures/fig2_anchor_phase.png" /></p>
 <p>Anchors record the last-known state every <code>k</code> events. Query success is 100%
 whenever the final anchor lands <em>after</em> the target's final relocation, and
 near-zero otherwise. Since the final anchor index is <code>⌊(E-1)/k⌋·k</code>, this
@@ -185,7 +185,7 @@ that works depends on the <em>phase</em> between the event stream and the anchor
 grid. This is a concrete argument for event-driven anchoring (snapshot at
 semantic boundaries) over fixed-period anchoring.</p>
 <h3>4.3 The gist resolution law: <code>q ≥ grid/2</code></h3>
-<p><img alt="Gist resolution" src="figures/fig3_gist_resolution.png" /></p>
+<p><img alt="Gist resolution" src="../figures/fig3_gist_resolution.png" /></p>
 <p>The gist summary quantises every object's last-known position to <code>q</code> levels
 per axis. With one-cell tolerance, success is near-zero for <code>q ≤ 2</code> (cells of
 4 world units, error up to 2) and 100% at <code>q ≥ 4</code> (cells of 2, error ≤ 1).

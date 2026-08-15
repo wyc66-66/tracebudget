@@ -83,7 +83,7 @@ within one cell (gist, reflecting its coarse-grained purpose).
 
 ### 4.1 The window law: `w = gap + 1`
 
-![Window cliff](figures/fig1_window_cliff.png)
+![Window cliff](../figures/fig1_window_cliff.png)
 
 For every one of the 9 (horizon, gap) configurations the minimal window for
 90% success is exactly `gap + 1`:
@@ -109,7 +109,7 @@ The cliff itself is one step wide: success is 100% at `gap+1` and 0% at `gap`.
 
 ### 4.2 The anchor phase law: periodic snapshots are phase-sensitive
 
-![Anchor phase](figures/fig2_anchor_phase.png)
+![Anchor phase](../figures/fig2_anchor_phase.png)
 
 Anchors record the last-known state every `k` events. Query success is 100%
 whenever the final anchor lands *after* the target's final relocation, and
@@ -128,7 +128,7 @@ semantic boundaries) over fixed-period anchoring.
 
 ### 4.3 The gist resolution law: `q ≥ grid/2`
 
-![Gist resolution](figures/fig3_gist_resolution.png)
+![Gist resolution](../figures/fig3_gist_resolution.png)
 
 The gist summary quantises every object's last-known position to `q` levels
 per axis. With one-cell tolerance, success is near-zero for `q ≤ 2` (cells of
