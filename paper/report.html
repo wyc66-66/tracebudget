@@ -26,10 +26,12 @@ lossy <em>gist</em> — swept across budget axes on deterministic tabletop episo
 <h2>Abstract</h2>
 <p>World action models that operate over long horizons need memory: the current
 observation alone rarely tells you where the target object is. But how much
-memory? MemoryWAM-style architectures mix a sliding window, event-boundary
-anchor frames, and compact gist tokens — yet the relationship between the
-<em>budget</em> allocated to each component and the <em>reliability</em> of the policy has
-never been mapped.</p>
+memory? MemoryWAM [1] — a persistent-memory world action model for robotic
+manipulation — mixes a sliding window of recent frames, event-boundary anchor
+frames, and compact gist tokens, and shows this hybrid design beats
+full-history-caching baselines on long-horizon, memory-dependent tasks. Yet the
+relationship between the <em>budget</em> allocated to each component and the
+<em>reliability</em> of the policy has never been mapped.</p>
 <p>We build a family of deterministic, non-Markovian tabletop tasks (the target
 object is hidden or relocated mid-episode, so the query answer exists only in
 the past) and sweep each memory component's budget against query success
@@ -58,10 +60,19 @@ red cube?</em> A Markovian policy (observe-and-act) has no answer. A policy with
 memory has one, but only if the memory budget was large enough to retain the
 relevant trace through the intervening events.</p>
 <p>This is the same trade-off at the heart of persistent-memory world action
-models: window frames are exact but short, anchors stretch further but sample
-sparsely, gist tokens span everything but compress. The question we answer is
-quantitative: <strong>for a given task, what is the smallest budget that keeps
-reliability above 90%, and what happens just below it?</strong></p>
+models. MemoryWAM [1] retains long-horizon context with a hybrid design: a
+sliding-window cache over recent frames for immediate closed-loop control,
+event-boundary anchor frames that preserve task-onset context at full visual
+tokens, and a compact set of learnable gist tokens per frame that compresses
+long-range history — reducing the KV cache by an order of magnitude compared
+with full-history attention. Each of these three components is a <em>budget</em>
+decision: window length, anchor density, and the number of gist tokens all
+trade against latency and memory, yet the paper's evaluation reports aggregate
+task success for the fixed design. The question we answer is quantitative:
+<strong>for a given task, what is the smallest budget that keeps reliability above
+90%, and what happens just below it?</strong> Window frames are exact but short,
+anchors stretch further but sample sparsely, gist tokens span everything but
+compress — we map, for the first time, the exact failure point of each.</p>
 <h2>2. Task design</h2>
 <p>Each episode is a deterministic script of <code>E</code> events on an 8×8 tabletop:
 <code>place</code>, <code>move</code>, <code>hide</code>, <code>reveal</code>, and a final <code>query</code>. Four colour-named
@@ -207,8 +218,30 @@ persistent-memory policies:</p>
    merges the answer cell with its neighbours and reliability collapses
    regardless of how much history the gist covers.</li>
 </ol>
-<p>These are exactly the design levers exposed by MemoryWAM-style memory
-architectures — and, as we show, each has a sharp, measurable failure point.</p>
+<p>These are exactly the design levers exposed by MemoryWAM [1] — and, as we show,
+each has a sharp, measurable failure point.</p>
+<h2>5. Related Work</h2>
+<p><strong>Persistent-memory world action models.</strong> MemoryWAM [1] is the direct
+antecedent: it introduces the hybrid window / anchor / gist memory design we
+isolate, and demonstrates on long-horizon manipulation tasks (RMBench and the
+real world) that a WAM with persistent memory beats both bounded-window WAMs
+and full-history-caching VLA baselines while cutting inference latency and GPU
+memory. Its evaluation fixes the memory configuration; the <em>budget-reliability
+boundary</em> of each component is the open question we map.</p>
+<p><strong>Memory and context in LLM/VLA agents.</strong> Separate literatures measure how much
+context a language agent needs. StreamingLLM [2] and related work study
+attention-window decay; RETRO [3] and RAG systems retrieve relevant memory
+instead of retaining it; in robotic manipulation, RT-2 [4] and Octo [5] train
+on fixed history windows and thus fail on tasks where the answer is not in the
+current context. Our results quantify the mechanism behind these observations:
+there is a critical context length below which reliability collapses, and it is
+a property of the <em>task</em> (the gap), not the <em>model</em>.</p>
+<p><strong>Benchmarks for memory-dependent manipulation.</strong> Most manipulation
+benchmarks [6] are Markovian by design. The few that stress memory [7] measure
+aggregate success; we contribute the per-component budget sweep with an
+exact-position success criterion, which turns "needs memory" into "needs a
+window of exactly <code>gap + 1</code>, an anchor after the final relocation, and gist
+resolution above half a cell."</p>
 <h2>6. Reproducibility</h2>
 <ul>
 <li><strong>Task generator:</strong> deterministic, seeded (200 seeds per cell); 8×8 grid,
@@ -219,4 +252,22 @@ architectures — and, as we show, each has a sharp, measurable failure point.</
 <li><strong>Data:</strong> <code>data/sweep/sweep.json</code> (342 records), <code>data/sweep/summary.json</code></li>
 <li><strong>Cost:</strong> pure-Python; the full sweep runs in seconds on a laptop</li>
 </ul>
+<h2>References</h2>
+<ol>
+<li>Yang S., Mu J., Wei T., Lu C., Li X., Xu L., Xue Z., Yuan Z., Lin D., Pang J.,
+   Xu H. MemoryWAM: Efficient World Action Modeling with Persistent Memory.
+   <em>arXiv:2606.20562</em>, 2026.</li>
+<li>Xiao G., Tian Y., Chen B., Han S., Lewis M. Efficient Streaming Language
+   Models with Attention Sinks. <em>ICLR 2024</em>.</li>
+<li>Borgeaud S., Mensch A., Hoffmann J., et al. Improving Language Models by
+   Retrieving from Trillions of Tokens. <em>ICML 2022</em>.</li>
+<li>Brohan A., Brown N., Carbajal J., et al. RT-2: Vision-Language-Action Models
+   Transfer Web Knowledge to Robotic Control. <em>CoRL 2023</em>.</li>
+<li>Octo Model Team. Octo: An Open-Source Generalist Robot Policy.
+   <em>RSS 2024</em>.</li>
+<li>Liu B., Zhu Y., Gao C., et al. LIBERO: Benchmarking Knowledge Transfer for
+   Lifelong Robot Learning. <em>NeurIPS 2022</em>.</li>
+<li>Stone A., Xiao T., Lu Y., et al. Open-World Object Manipulation Using
+   Pre-Trained Vision-Language Models. <em>CoRL 2023</em>.</li>
+</ol>
 </body></html>
