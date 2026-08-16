@@ -10,8 +10,6 @@ Three sub-sweeps:
    gist disabled, measuring how far periodic full snapshots can reach.
 3. **gist-study** — sweep gist quantisation levels with window/anchor off,
    measuring the lossy-global-summary trade-off.
-4. **capacity-parity** — hold the *storage capacity* (stored object-position
-   pairs) fixed and compare the three memory designs at equal footprint.
 
 Results are written to ``data/sweep/sweep.json``.
 """

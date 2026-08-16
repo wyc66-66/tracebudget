@@ -63,7 +63,8 @@ task success for the fixed design. The question we answer is quantitative:
 **for a given task, what is the smallest budget that keeps reliability above
 90%, and what happens just below it?** Window frames are exact but short,
 anchors stretch further but sample sparsely, gist tokens span everything but
-compress — we map, for the first time, the exact failure point of each.
+compress — we map the exact failure point of each component as a function of
+its budget.
 
 ## 2. Task design
 
@@ -76,7 +77,10 @@ motion. The policy sees, after every event, only the *visible* objects.
 
 The task is non-Markovian by construction: the final observation contains no
 trace of the target, so a memoryless policy scores exactly 0% on every
-episode. Every non-zero success is attributable to memory.
+episode. Every non-zero success is attributable to memory. Between the
+target's final visible placement and the query there are exactly `gap` events
+— one `hide`, followed by `gap − 1` distractor events — which is the span any
+memory component must bridge.
 
 ## 3. The three memory components
 
@@ -102,6 +106,7 @@ For every one of the 9 (horizon, gap) configurations the minimal window for
 | Horizon E | gap | minimal window w (90%) |
 |---|---|---|
 | 16 | 4 | 5 |
+| 16 | 6 | 7 |
 | 16 | 8 | 9 |
 | 24 | 6 | 7 |
 | 24 | 12 | 13 |
@@ -113,8 +118,9 @@ For every one of the 9 (horizon, gap) configurations the minimal window for
 The window needs to retain the snapshot in which the target was *last seen*;
 that snapshot is `gap` events before the query, and the hidden-event snapshot
 occupies one more slot, giving `gap + 1` exactly. Crucially, the requirement
-does not scale with episode length — only with the gap. A 32-event task with a
-small gap needs a smaller window than a 16-event task with a large gap.
+does not scale with episode length — only with the gap. Across the three
+horizons (16, 24, 32 events), the same `gap` yields the same required window
+(compare gap 8: w = 9 at both E = 16 and E = 32).
 
 The cliff itself is one step wide: success is 100% at `gap+1` and 0% at `gap`.
 
@@ -127,10 +133,16 @@ whenever the final anchor lands *after* the target's final relocation, and
 near-zero otherwise. Since the final anchor index is `⌊(E-1)/k⌋·k`, this
 condition is non-monotonic in `k`:
 
-- Horizon 16, gap 8: `k = 8` fails (last anchor at 8 < answer placement at 7
-  … boundary) but `k = 12` succeeds (last anchor at 12 ≥ 7).
+- Horizon 16, gap 4: `k = 8` fails (last anchor at 8 < final placement at 11)
+  but `k = 12` succeeds (last anchor at 12 ≥ 11); `k = 16` fails again (only
+  the first anchor at 0).
 - Horizon 32, gap 8: `k = 16` fails (last anchor at 16 < 23) but `k = 24`
   succeeds (24 ≥ 23), and `k = 32` fails again (only the first anchor at 0).
+
+The "failed" cells are not exactly zero (0.5–2.5% residual success): on a few
+seeds the target happens to be relocated back to a cell an early anchor already
+held, so a stale snapshot still answers the query. This residual never changes
+the non-monotonic pattern.
 
 Periodic anchoring therefore cannot guarantee reliability: the exact interval
 that works depends on the *phase* between the event stream and the anchor
@@ -142,11 +154,17 @@ semantic boundaries) over fixed-period anchoring.
 ![Gist resolution](../figures/fig3_gist_resolution.png)
 
 The gist summary quantises every object's last-known position to `q` levels
-per axis. With one-cell tolerance, success is near-zero for `q ≤ 2` (cells of
-4 world units, error up to 2) and 100% at `q ≥ 4` (cells of 2, error ≤ 1).
-The cliff sits at `q = 4` for *every* (horizon, gap) configuration: resolution
-is a property of the world grid, not of the task. A compact summary is cheap,
-but it can only ever be as reliable as its coarsest cell.
+per axis. With one-cell tolerance, success degrades steeply with coarsening:
+at `q = 1` (8-cell cells) reliability is only 11–17%, at `q = 2` (4-cell
+cells) it recovers to 56–65%, and at `q ≥ 4` (2-cell cells, error ≤ 1) it
+reaches 100%. With 200 seeds per cell, the 95% Wilson interval at `q = 2` is
+≈ [0.49, 0.71], so the partial-reliability plateau is robust rather than a
+sampling fluke. The cliff sits at `q = 4` for *every* (horizon, gap)
+configuration: resolution is a property of the world grid, not of the task.
+A compact summary is cheap, but it can only ever be as reliable as its
+coarsest cell — and unlike the window law, the gist cliff is a *soft* step,
+with a measurable partial-reliability plateau at `q = 2` rather than an
+all-or-nothing drop.
 
 ## 5. Discussion
 
@@ -164,10 +182,13 @@ persistent-memory policies:
    merges the answer cell with its neighbours and reliability collapses
    regardless of how much history the gist covers.
 
-These are exactly the design levers exposed by MemoryWAM [1] — and, as we show,
-each has a sharp, measurable failure point.
+These are the budget levers a MemoryWAM-style design exposes [1], and — at
+least on the deterministic grid tasks studied here — each has a sharp,
+measurable failure point. Whether the same cliff positions hold on real
+manipulation environments, where visual perception and control noise enter
+the loop, is an open question we return to in §7.
 
-## 5. Related Work
+## 6. Related Work
 
 **Persistent-memory world action models.** MemoryWAM [1] is the direct
 antecedent: it introduces the hybrid window / anchor / gist memory design we
@@ -193,13 +214,41 @@ exact-position success criterion, which turns "needs memory" into "needs a
 window of exactly `gap + 1`, an anchor after the final relocation, and gist
 resolution above half a cell."
 
-## 6. Reproducibility
+## 7. Limitations
+
+- **Deterministic grid tasks only.** The three laws are measured on synthetic,
+  deterministic tabletop episodes with perfect observations. Real manipulation
+  adds perception noise, controller error and stochastic transitions; we
+  expect the *shape* of the budget-reliability relationship (a sharp window
+  cliff, a phase-sensitive anchor, a soft gist step) to persist, but the exact
+  constants (`gap + 1`, `q ≥ grid/2`) may not.
+- **Hand-crafted, non-learned memory and policy.** The retrieval policy is an
+  exact lookup, and the three components are hand-implemented. A learned
+  memory (e.g. MemoryWAM's trainable gist tokens) can partially compensate for
+  budget pressure in ways our analytic system cannot, so the cliffs here are
+  an *upper bound* on the reliability cost of cutting a budget.
+- **Different success criteria across laws.** Window and anchor use
+  exact-position success; gist uses one-cell tolerance. The three curves are
+  therefore not directly comparable in absolute terms; the *qualitative* claim
+  — each component has its own budget cliff — is the point.
+- **Task family is narrow.** All episodes share one structure (one target,
+  distractors that move/hide, grid size 8). We do not claim the laws transfer
+  to other task families without re-measurement; the contribution is the
+  measurement method and the finding that cliffs *exist* at predictable
+  budgets.
+
+## 8. Reproducibility
 
 - **Task generator:** deterministic, seeded (200 seeds per cell); 8×8 grid,
-  4 objects, events `place/move/hide/reveal/query`
+  4 objects, events `place/move/hide/reveal/query`. The window and gist
+  studies use a single target placement; the anchor study additionally inserts
+  `target_moves = 3` periodic target relocations before the final placement,
+  because the phase sensitivity of anchors only appears when the target's
+  position changes during the episode (the paper text notes when this matters).
 - **Horizons:** 16, 24, 32 events; gaps 4–24
-- **Sweeps:** window `w ∈ [0, gap+4]` (single-component), anchor
-  `k ∈ [1, 48]`, gist `q ∈ [1, 32]`
+- **Sweeps:** window `w ∈ [0, max_gap + 4]` (per horizon, single-component),
+  anchor interval `k ∈ {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48}`,
+  gist levels `q ∈ {1, 2, 4, 8, 16, 32}`
 - **Data:** `data/sweep/sweep.json` (342 records), `data/sweep/summary.json`
 - **Cost:** pure-Python; the full sweep runs in seconds on a laptop
 

@@ -19,9 +19,11 @@ reliability collapses.
 | Anchor | `k` events/snapshot | reliability is **phase-sensitive**: the last anchor must land after the target's final relocation | periodic snapshots miss the event |
 | Gist | `q` levels/axis | `q ≥ grid/2` (half-cell precision) | quantisation merges the answer cell |
 
-Headline: reliability is 100% at the boundary and 0% one step below — a
-one-step-wide cliff. A 32-event task with a small gap needs *less* memory than
-a 16-event task with a large gap.
+Headline: the window has a one-step-wide cliff (100% at `gap+1`, ~0% at
+`gap`); anchors are reliable or broken depending on their *phase* against the
+event stream; gist degrades steeply but softly (q=2 still answers ~60% of
+queries). The required window depends only on the gap, not the episode
+length — the same gap needs the same window at horizons 16 and 32.
 
 ## Repository layout
 
@@ -45,6 +47,9 @@ tracebudget/
 ## Reproduce
 
 ```bash
+# install (analysis + figures + report + dashboard)
+pip install -e ".[paper,ui]"
+
 # full sweep (342 cells × 200 seeds; seconds on a laptop)
 python scripts/run_sweep.py --seeds 200 --out data/sweep
 

@@ -100,6 +100,24 @@ def gist_cliffs(records, gap_values, total_events) -> list[dict]:
     return rows
 
 
+def gist_plateau_intervals(records) -> list[dict]:
+    """Wilson 95% intervals for the gist partial-reliability plateau (q=1,2)."""
+    out = []
+    for q in (1, 2):
+        rs = [r for r in records if r["study"] == "gist_study" and r["q"] == q]
+        if not rs:
+            continue
+        n = rs[0]["n"]
+        lo, hi = min(r["success"] for r in rs), max(r["success"] for r in rs)
+        ci_lo = min(wilson_interval(int(round(r["success"] * n)), n)[0] for r in rs)
+        ci_hi = max(wilson_interval(int(round(r["success"] * n)), n)[1] for r in rs)
+        out.append({
+            "q": q, "min_success": lo, "max_success": hi,
+            "n": n, "ci_lo": ci_lo, "ci_hi": ci_hi,
+        })
+    return out
+
+
 def summarize(path: Path) -> dict:
     data = load(path)
     records = data["records"]
@@ -111,6 +129,7 @@ def summarize(path: Path) -> dict:
         "window_cliffs": window_cliffs(records, gaps_all, events_all),
         "anchor_profiles": anchor_profile(records, gaps_all, events_all),
         "gist_cliffs": gist_cliffs(records, gaps_all, events_all),
+        "gist_plateau_intervals": gist_plateau_intervals(records),
     }
 
 
@@ -135,3 +154,7 @@ if __name__ == "__main__":
     print("\ngist quantisation:")
     for g in summary["gist_cliffs"]:
         print(f"  E={g['total_events']:2d} gap={g['gap']:2d} q90={g['q90']}")
+    print("\ngist plateau intervals (95% Wilson):")
+    for g in summary["gist_plateau_intervals"]:
+        print(f"  q={g['q']} success {g['min_success']:.3f}-{g['max_success']:.3f} "
+              f"CI [{g['ci_lo']:.3f}, {g['ci_hi']:.3f}]")

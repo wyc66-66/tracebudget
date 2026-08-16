@@ -13,9 +13,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-analysis = [
-    "scipy",
-]
 paper = [
     "matplotlib",
     "markdown",
@@ -27,3 +24,7 @@ ui = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
