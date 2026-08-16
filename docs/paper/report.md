@@ -36,8 +36,9 @@ enough to be a design rule — and each follows from the task construction
 2. **The anchor phase law.** Periodic anchor snapshots are reliable if and
    only if an anchor lands *after* the target's final relocation. Because the
    last anchor is a periodic function of the interval, reliability is
-   non-monotonic in the interval: a 24-event anchor can succeed where a
-   16-event anchor fails.
+   non-monotonic in the interval: at a 32-event horizon, a 24-event anchor
+   succeeds where a 16-event anchor fails (the phase alignment differs;
+   at shorter horizons the same intervals can both fail, §4.2).
 3. **The gist resolution law.** A global quantised summary answers correctly
    only while quantisation keeps the answer cell within half a cell of its
    true location — on an 8×8 grid that means at least 4 levels per axis,
