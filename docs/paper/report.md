@@ -24,8 +24,9 @@ relationship between the *budget* allocated to each component and the
 We build a family of deterministic, non-Markovian tabletop tasks (the target
 object is hidden or relocated mid-episode, so the query answer exists only in
 the past) and sweep each memory component's budget against query success
-across task horizons of 16–32 events. Three laws emerge, each precise enough
-to be a design rule:
+across task horizons of 16–32 events. Three budget laws emerge, each precise
+enough to be a design rule — and each follows from the task construction
+(§4 derives them), so we verify rather than merely observe them:
 
 1. **The window law.** A sliding window of recent observations needs at least
    `gap + 1` snapshots, where `gap` is the number of events between the
@@ -127,6 +128,13 @@ The cliff itself is one step wide: success is 100% at `gap+1` and 0% at `gap`.
 ### 4.2 The anchor phase law: periodic snapshots are phase-sensitive
 
 ![Anchor phase](../figures/fig2_anchor_phase.png)
+
+*Measurement note: the anchor study uses a variant task — the target is
+periodically relocated (`target_moves = 3`) before its final placement — because
+phase sensitivity only appears when the target moves. So unlike the window and
+gist laws, which share one task construction, the anchor law is measured on its
+own construction; the qualitative claim (periodic snapshots are phase-dependent)
+is what transfers, not the exact horizon numbers (§8).*
 
 Anchors record the last-known state every `k` events. Query success is 100%
 whenever the final anchor lands *after* the target's final relocation, and
