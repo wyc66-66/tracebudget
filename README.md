@@ -12,8 +12,9 @@ sweep three memory components across budget axes and measure where
 reliability collapses.
 
 **Scale:** 342 budget cells × 200 seeds each = **68,400 deterministic
-episodes**, across horizons 16–32 events, all in pure Python (seconds on a
-laptop). Every claim is derived by `scripts/paper_facts.py` from a single
+episodes**, plus a cross-grid validation sweep (648 cells at 4×4/8×8/12×12)
+that re-derives both laws, all in pure Python (seconds on a laptop). Every
+claim is derived by `scripts/paper_facts.py` / `scripts/grid_facts.py` from a
 sweep table.
 
 ## The three laws
@@ -22,13 +23,15 @@ sweep table.
 |---|---|---|---|
 | Window | `w` snapshots | `w = gap + 1`, independent of episode length | trace evicted |
 | Anchor | `k` events/snapshot | reliability is **phase-sensitive**: the last anchor must land after the target's final relocation | periodic snapshots miss the event |
-| Gist | `q` levels/axis | `q ≥ grid/2` (half-cell precision) | quantisation merges the answer cell |
+| Gist | `q` levels/axis | `q ≥ ceil(grid/3)` (cell ≤ 3; verified at grids 4/8/12) | quantisation merges the answer cell |
 
 Headline: the window has a one-step-wide cliff (100% at `gap+1`, ~0% at
 `gap`); anchors are reliable or broken depending on their *phase* against the
 event stream; gist degrades steeply but softly (q=2 still answers ~60% of
 queries). The required window depends only on the gap, not the episode
-length — the same gap needs the same window at horizons 16 and 32.
+length — the same gap needs the same window at horizons 16 and 32 — and the
+cross-grid sweep confirms the window law is also independent of the world
+discretisation (18/18 cells at grids 4×4, 8×8, 12×12).
 
 ## Repository layout
 

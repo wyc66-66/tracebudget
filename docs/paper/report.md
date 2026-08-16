@@ -41,8 +41,9 @@ observe them.
    succeeds where a 16-event anchor fails (the phase alignment differs;
    at shorter horizons the same intervals can both fail, §4.2).
 3. **The gist resolution law.** A global quantised summary answers correctly
-   only while quantisation keeps the answer cell within half a cell of its
-   true location — on an 8×8 grid that means at least 4 levels per axis,
+   only while quantisation keeps the answer cell within floor(cell/2) of its
+   true location — on an 8×8 grid that means at least 3 levels per axis
+   (§4.4 cross-grid validation pins the boundary at `q = ceil(grid/3)`),
    independent of task length or gap.
 
 ## 1. Motivation
@@ -159,22 +160,56 @@ that works depends on the *phase* between the event stream and the anchor
 grid. This is a concrete argument for event-driven anchoring (snapshot at
 semantic boundaries) over fixed-period anchoring.
 
-### 4.3 The gist resolution law: `q ≥ grid/2`
+### 4.3 The gist resolution law: `q ≥ ceil(grid/3)`
 
 ![Gist resolution](../figures/fig3_gist_resolution.png)
 
 The gist summary quantises every object's last-known position to `q` levels
 per axis. With one-cell tolerance, success degrades steeply with coarsening:
 at `q = 1` (8-cell cells) reliability is only 11–17%, at `q = 2` (4-cell
-cells) it recovers to 56–65%, and at `q ≥ 4` (2-cell cells, error ≤ 1) it
-reaches 100%. With 200 seeds per cell, the 95% Wilson interval at `q = 2` is
-≈ [0.49, 0.71], so the partial-reliability plateau is robust rather than a
-sampling fluke. The cliff sits at `q = 4` for *every* (horizon, gap)
-configuration: resolution is a property of the world grid, not of the task.
-A compact summary is cheap, but it can only ever be as reliable as its
-coarsest cell — and unlike the window law, the gist cliff is a *soft* step,
-with a measurable partial-reliability plateau at `q = 2` rather than an
-all-or-nothing drop.
+cells) it recovers to 56–65%, and at `q = 3` (2.7-cell cells) it reaches
+100% (confirmed in the cross-grid sweep, §4.4). With 200 seeds per cell, the
+95% Wilson interval at `q = 2` is ≈ [0.49, 0.71], so the partial-reliability
+plateau is robust rather than a sampling fluke. The cliff sits at `q = 3` for
+*every* (horizon, gap) configuration on the 8×8 grid: resolution is a property
+of the world grid, not of the task. A compact summary is cheap, but it can
+only ever be as reliable as its coarsest cell — and unlike the window law,
+the gist cliff is a *soft* step, with a measurable partial-reliability plateau
+at `q = 2` rather than an all-or-nothing drop.
+
+Why `ceil(grid/3)` rather than the half-cell bound one might expect? The
+quantiser maps each coordinate to the *centre* of its cell, and that centre
+index is floored, so the worst-case reconstruction error is `floor(cell/2)`
+in world units — not `cell/2`. One-cell tolerance therefore requires
+`floor(cell/2) ≤ 1`, i.e. `cell ≤ 3`, i.e. `q ≥ ceil(grid/3)`. The cross-grid
+sweep (§4.4) is exactly this prediction tested at two other grid sizes.
+
+### 4.4 Cross-grid validation: the laws are properties of the task, not of the 8×8 grid
+
+The three laws were derived and measured on an 8×8 grid. To separate "laws of
+long-horizon memory" from "artefacts of one grid size", the full window and
+gist studies were re-run on 4×4 and 12×12 grids (200 seeds/cell, 18 window
+configs and 24 gist configs per grid; data in `data/sweep/grid_sweep.json`,
+claims re-derived by `scripts/grid_facts.py`). The anchor law is phase
+sensitivity of periodic snapshots against the *event stream* — it does not
+reference grid coordinates, so it is not re-measured here.
+
+| Grid | Window law: minimal w (all 6 configs) | Gist law: minimal q (all 6 configs) | Prediction `ceil(grid/3)` |
+|---|---|---|---|
+| 4×4 | `gap + 1` in **6/6** | 2 | 2 ✓ |
+| 8×8 | `gap + 1` in **6/6** | 3 | 3 ✓ |
+| 12×12 | `gap + 1` in **6/6** | 4 | 4 ✓ |
+
+The window law survives unchanged: at every grid size, the minimal window for
+90% success is exactly `gap + 1` across all six (horizon, gap) configs (18/18
+cells), and the cliff remains one step wide — 0% at `w = gap`, 100% at
+`w = gap + 1`. This is the strongest form of the law: it is independent of
+both episode length *and* world discretisation. The gist law's *quantitative*
+threshold moves with the grid exactly as the `ceil(grid/3)` cell-size rule
+predicts (2 → 3 → 4 as the grid grows 4 → 8 → 12), while its *qualitative*
+form — resolution is a property of the world grid, not the task — is
+unchanged. The laws are thus verified, not merely observed, and their scope
+is no longer tied to a single grid.
 
 ## 5. Discussion
 
@@ -188,9 +223,11 @@ persistent-memory policies:
    reliable or broken depending on phase alignment with the event stream — a
    property that cannot be tuned offline. Snapshotting at semantic boundaries
    (object appearance, relocation, occlusion) removes the phase sensitivity.
-3. **Keep gist resolution above half a world cell.** Below that, the summary
+3. **Keep gist cell width at or below 3 world cells.** Below that, the summary
    merges the answer cell with its neighbours and reliability collapses
-   regardless of how much history the gist covers.
+   regardless of how much history the gist covers. Quantisation to cell
+   centres makes the effective error `floor(cell/2)`, so one-cell tolerance
+   needs `q ≥ ceil(grid/3)` — verified at grid sizes 4, 8 and 12 (§4.4).
 
 These are the budget levers a MemoryWAM-style design exposes [1], and — at
 least on the deterministic grid tasks studied here — each has a sharp,
@@ -254,7 +291,7 @@ resolution above half a cell."
   adds perception noise, controller error and stochastic transitions; we
   expect the *shape* of the budget-reliability relationship (a sharp window
   cliff, a phase-sensitive anchor, a soft gist step) to persist, but the exact
-  constants (`gap + 1`, `q ≥ grid/2`) may not.
+  constants (`gap + 1`, `q ≥ ceil(grid/3)`) may not.
 - **Hand-crafted, non-learned memory and policy.** The retrieval policy is an
   exact lookup, and the three components are hand-implemented. A learned
   memory (e.g. MemoryWAM's trainable gist tokens) can partially compensate for
@@ -265,25 +302,30 @@ resolution above half a cell."
   therefore not directly comparable in absolute terms; the *qualitative* claim
   — each component has its own budget cliff — is the point.
 - **Task family is narrow.** All episodes share one structure (one target,
-  distractors that move/hide, grid size 8). We do not claim the laws transfer
+  distractors that move/hide), and the laws are verified at grid sizes 4, 8
+  and 12 but within that single task family. We do not claim the laws transfer
   to other task families without re-measurement; the contribution is the
   measurement method and the finding that cliffs *exist* at predictable
   budgets.
 
 ## 8. Reproducibility
 
-- **Task generator:** deterministic, seeded (200 seeds per cell); 8×8 grid,
-  4 objects, events `place/move/hide/reveal/query`. The window and gist
-  studies use a single target placement; the anchor study additionally inserts
-  `target_moves = 3` periodic target relocations before the final placement,
-  because the phase sensitivity of anchors only appears when the target's
-  position changes during the episode (the paper text notes when this matters).
+- **Task generator:** deterministic, seeded (200 seeds per cell); 8×8 grid
+  (cross-grid validation additionally runs 4×4 and 12×12), 4 objects, events
+  `place/move/hide/reveal/query`. The window and gist studies use a single
+  target placement; the anchor study additionally inserts `target_moves = 3`
+  periodic target relocations before the final placement, because the phase
+  sensitivity of anchors only appears when the target's position changes
+  during the episode (the paper text notes when this matters).
 - **Horizons:** 16, 24, 32 events; gaps 4–24
 - **Sweeps:** window `w ∈ [0, max_gap + 4]` (per horizon, single-component),
   anchor interval `k ∈ {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48}`,
-  gist levels `q ∈ {1, 2, 4, 8, 16, 32}`
-- **Data:** `data/sweep/sweep.json` (342 records), `data/sweep/summary.json`
-- **Cost:** pure-Python; the full sweep runs in seconds on a laptop
+  gist levels `q ∈ {1, 2, 4, 8, 16, 32}` (cross-grid sweep adds `q = 3`)
+- **Data:** `data/sweep/sweep.json` (342 records, 8×8),
+  `data/sweep/grid_sweep.json` (648 records, 4×4/8×8/12×12),
+  `data/sweep/summary.json`
+- **Cost:** pure-Python; both sweeps run in seconds on a laptop
+  (`scripts/run_grid_sweep.py` re-derives the cross-grid claims)
 
 ## References
 
