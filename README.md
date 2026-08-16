@@ -11,6 +11,11 @@ or relocated mid-episode (the query answer exists only in the past), then
 sweep three memory components across budget axes and measure where
 reliability collapses.
 
+**Scale:** 342 budget cells × 200 seeds each = **68,400 deterministic
+episodes**, across horizons 16–32 events, all in pure Python (seconds on a
+laptop). Every claim is derived by `scripts/paper_facts.py` from a single
+sweep table.
+
 ## The three laws
 
 | Component | Budget knob | Law | Failure mode |

@@ -24,9 +24,10 @@ relationship between the *budget* allocated to each component and the
 We build a family of deterministic, non-Markovian tabletop tasks (the target
 object is hidden or relocated mid-episode, so the query answer exists only in
 the past) and sweep each memory component's budget against query success
-across task horizons of 16–32 events. Three budget laws emerge, each precise
-enough to be a design rule — and each follows from the task construction
-(§4 derives them), so we verify rather than merely observe them:
+across task horizons of 16–32 events. The result is three budget laws. Each is
+precise enough to be a design rule, but none is an empirical fit: §4 derives
+each one from the task construction, so the sweeps verify rather than merely
+observe them.
 
 1. **The window law.** A sliding window of recent observations needs at least
    `gap + 1` snapshots, where `gap` is the number of events between the
@@ -193,9 +194,32 @@ persistent-memory policies:
 
 These are the budget levers a MemoryWAM-style design exposes [1], and — at
 least on the deterministic grid tasks studied here — each has a sharp,
-measurable failure point. Whether the same cliff positions hold on real
-manipulation environments, where visual perception and control noise enter
-the loop, is an open question we return to in §7.
+measurable failure point.
+
+### 5.1 Future work
+
+Whether the cliff *positions* survive contact with a real environment is the
+question this study cannot answer and deliberately sets up. Three directions
+follow directly.
+
+First, **add perception and control noise to the loop.** The deterministic
+tasks give perfect observations; a real manipulation stack does not. Noise
+blurs the boundary between `gap + 1` and `gap`, so the window law should soften
+into a band rather than a step — the sharp question is whether the *centre* of
+that band still tracks the gap. Second, **replace the hand-written retrieval
+with a learned memory.** MemoryWAM's gist tokens are trainable; ours are a
+fixed quantisation. A learned compressor can spend budget where the task needs
+it, which means the gist cliff may move — measuring whether it moves, and how
+far, is the experiment that separates a property of the task from a property of
+the memory implementation. Third, **test event-driven anchoring empirically.**
+§4.2's argument that event-driven snapshots remove phase sensitivity is
+analytic; building the semantic-boundary detector and re-running the anchor
+sweep would confirm it where it matters — in a policy that has to work without
+the benefit of a scripted event stream.
+
+These are the experiments that turn "the laws hold on grid tasks" into "the
+laws are what a persistent-memory policy designer should budget against", and
+they are the natural next step of this line.
 
 ## 6. Related Work
 
