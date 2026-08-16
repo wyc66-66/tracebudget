@@ -59,6 +59,14 @@ python scripts/render_figures.py --sweep data/sweep/sweep.json
 python scripts/render_paper.py
 ```
 
+## Tests
+
+```bash
+python -m pytest -q        # 13 tests: the three laws, Wilson intervals, cliffs
+```
+
+CI (`.github/workflows/ci.yml`) runs the suite on every push to `main`.
+
 ## Dashboard
 
 ```bash
